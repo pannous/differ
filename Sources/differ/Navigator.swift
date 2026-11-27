@@ -1,0 +1,79 @@
+import Foundation
+
+enum Key: String, CaseIterable {
+    case up, down, left, right
+}
+
+/// Position in history: arrow down/up walk files (spilling into the neighbouring commit),
+/// arrow right/left walk to the older/newer commit.
+final class Navigator: ObservableObject {
+    let repository: URL
+    let commits: [Commit]
+    @Published private(set) var commitIndex = 0
+    @Published private(set) var fileIndex = 0
+    private var fileCache: [Int: [FileDiff]] = [:]
+
+    init(repository: URL) throws {
+        self.repository = repository
+        commits = try Git.commits(in: repository)
+        guard !commits.isEmpty else { throw GitError(description: "no commits in \(repository.path)") }
+    }
+
+    var commit: Commit { commits[commitIndex] }
+    var files: [FileDiff] { files(at: commitIndex) }
+    var file: FileDiff? { files.indices.contains(fileIndex) ? files[fileIndex] : nil }
+    var position: String { "\(commitIndex):\(fileIndex)" }
+
+    func files(at index: Int) -> [FileDiff] {
+        if let cached = fileCache[index] { return cached }
+        let diffs: [FileDiff]
+        do {
+            diffs = try Git.fileDiffs(of: commits[index], in: repository)
+        } catch {
+            FileHandle.standardError.write(Data("\(error)\n".utf8))
+            diffs = [FileDiff(path: "git error", lines: ["-\(error)"])]
+        }
+        fileCache[index] = diffs
+        return diffs
+    }
+
+    func handle(_ key: Key) {
+        switch key {
+        case .down: nextFile()
+        case .up: previousFile()
+        case .right: moveCommit(by: 1)
+        case .left: moveCommit(by: -1)
+        }
+    }
+
+    private func nextFile() {
+        if fileIndex + 1 < files.count { fileIndex += 1 } else { moveCommit(by: 1) }
+    }
+
+    private func previousFile() {
+        if fileIndex > 0 { fileIndex -= 1; return }
+        guard commitIndex > 0 else { return }
+        commitIndex -= 1
+        fileIndex = max(0, files.count - 1)
+    }
+
+    private func moveCommit(by offset: Int) {
+        let target = commitIndex + offset
+        guard commits.indices.contains(target) else { return }
+        commitIndex = target
+        fileIndex = 0
+    }
+
+    var header: String {
+        "\(commit.shortHash)  \(commit.date)  \(commit.author)  \(commit.subject)"
+    }
+
+    var location: String {
+        let fileLabel = file.map { "file \(fileIndex + 1)/\(files.count)  \($0.path)" } ?? "no file changes"
+        return "commit \(commitIndex + 1)/\(commits.count)  ·  \(fileLabel)"
+    }
+
+    var plainText: String {
+        ([header, location] + (file?.lines ?? [])).joined(separator: "\n")
+    }
+}

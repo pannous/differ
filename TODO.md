@@ -1,0 +1,1 @@
+- swiftly's default toolchain (6.0.3) cannot build AppKit against the current macOS SDK; builds use `xcrun swift` (Xcode 6.4.2). Upgrade or drop swiftly.
