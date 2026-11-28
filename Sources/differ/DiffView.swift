@@ -6,9 +6,19 @@ let removedBackground = NSColor.systemRed.withAlphaComponent(0.25)
 let hunkColor = NSColor.systemCyan
 let metaColor = NSColor.secondaryLabelColor
 let contextColor = NSColor.labelColor
-let diffFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+let defaultFontSize: CGFloat = 12
+let fontSizeRange: ClosedRange<CGFloat> = 8...40
 let diffInset = NSSize(width: 8, height: 8)
-let helpText = "↓↑ file   →← commit (older/newer)   q quit"
+let helpText = "↓↑ file   →← commit (older/newer)   ⌃+ ⌃− text size   q quit"
+
+@Observable
+final class TextSize {
+    private(set) var points = defaultFontSize
+
+    func change(by step: CGFloat) {
+        points = min(max(points + step, fontSizeRange.lowerBound), fontSizeRange.upperBound)
+    }
+}
 
 enum LineKind {
     case added, removed, hunk, meta, context
@@ -22,8 +32,8 @@ enum LineKind {
         else { self = .meta }
     }
 
-    var attributes: [NSAttributedString.Key: Any] {
-        var attributes: [NSAttributedString.Key: Any] = [.font: diffFont, .foregroundColor: foreground]
+    func attributes(font: NSFont) -> [NSAttributedString.Key: Any] {
+        var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: foreground]
         if let background { attributes[.backgroundColor] = background }
         return attributes
     }
@@ -47,6 +57,7 @@ enum LineKind {
 
 struct DiffView: View {
     let navigator: Navigator
+    let textSize: TextSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -57,7 +68,7 @@ struct DiffView: View {
             }
             .padding(10)
             Divider()
-            DiffText(lines: navigator.file?.lines ?? [])
+            DiffText(lines: navigator.file?.lines ?? [], fontSize: textSize.points)
         }
         .frame(minWidth: 600, minHeight: 400)
     }
@@ -66,6 +77,13 @@ struct DiffView: View {
 /// Read-only AppKit text view: fast for large diffs, selectable, scrolls back to the top for each new file.
 struct DiffText: NSViewRepresentable {
     let lines: [String]
+    let fontSize: CGFloat
+
+    final class Coordinator {
+        var shownLines: [String]?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSTextView.scrollableTextView()
@@ -79,13 +97,15 @@ struct DiffText: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let textView = scrollView.documentView as! NSTextView
         textView.textStorage?.setAttributedString(render(lines))
-        textView.scrollToBeginningOfDocument(nil)
+        if context.coordinator.shownLines != lines { textView.scrollToBeginningOfDocument(nil) }
+        context.coordinator.shownLines = lines
     }
 
     private func render(_ lines: [String]) -> NSAttributedString {
+        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         let text = NSMutableAttributedString()
         for line in lines {
-            text.append(NSAttributedString(string: line + "\n", attributes: LineKind(line).attributes))
+            text.append(NSAttributedString(string: line + "\n", attributes: LineKind(line).attributes(font: font)))
         }
         return text
     }

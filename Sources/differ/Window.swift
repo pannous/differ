@@ -3,15 +3,16 @@ import SwiftUI
 
 let quitCharacters: Set<String> = ["q", "\u{1B}"]
 let keyCodes: [UInt16: Key] = [126: .up, 125: .down, 123: .left, 124: .right]
+let fontSizeSteps: [String: CGFloat] = ["+": 1, "=": 1, "-": -1]   // with Control; "=" is the unshifted "+" key
 let windowSize = NSSize(width: 1000, height: 750)
 
-func makeDiffWindow(for navigator: Navigator) -> NSWindow {
+func makeDiffWindow(for navigator: Navigator, textSize: TextSize) -> NSWindow {
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: windowSize),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
                           backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.subtitle = navigator.repository.lastPathComponent
-    window.contentView = NSHostingView(rootView: DiffView(navigator: navigator))
+    window.contentView = NSHostingView(rootView: DiffView(navigator: navigator, textSize: textSize))
     showLocation(of: navigator, inTitleOf: window)
     return window
 }
@@ -23,11 +24,13 @@ func showLocation(of navigator: Navigator, inTitleOf window: NSWindow) {
     }
 }
 
-/// Arrow keys navigate, q/Esc quit; everything else goes on to the window.
-func installKeyMonitor(for navigator: Navigator) -> Any? {
+/// Arrow keys navigate, Control +/− resize the text, q/Esc quit; everything else goes on to the window.
+func installKeyMonitor(for navigator: Navigator, textSize: TextSize) -> Any? {
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+        let character = event.charactersIgnoringModifiers ?? ""
+        if event.modifierFlags.contains(.control), let step = fontSizeSteps[character] { textSize.change(by: step); return nil }
         if let key = keyCodes[event.keyCode] { navigator.handle(key); return nil }
-        if quitCharacters.contains(event.charactersIgnoringModifiers ?? "") { NSApp.terminate(nil); return nil }
+        if quitCharacters.contains(character) { NSApp.terminate(nil); return nil }
         return event
     }
 }

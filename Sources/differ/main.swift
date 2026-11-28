@@ -81,14 +81,15 @@ if printOnly {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
+    let textSize = TextSize()
     var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window = makeDiffWindow(for: navigator)
+        window = makeDiffWindow(for: navigator, textSize: textSize)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.mainMenu = quitMenu()
-        keyMonitor = installKeyMonitor(for: navigator)
+        keyMonitor = installKeyMonitor(for: navigator, textSize: textSize)
         NSApp.activate(ignoringOtherApps: true)
     }
 

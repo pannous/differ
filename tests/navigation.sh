@@ -35,6 +35,11 @@ expect_window "diff --git a/b.txt b/b.txt"                down
 expect_window "diff --git a/a.txt b/a.txt"                down down up up
 expect_window "title: commit 1/2  ·  file 1/2  a.txt"     # no keys
 expect_window "title: commit 2/2  ·  file 1/1  a.txt"     down right
+expect_window "font size: 12"                             # no keys
+expect_window "font size: 14"                             control+plus control+plus
+expect_window "font size: 11"                             control+minus
+expect_window "font size: 14"                             control+plus down control+plus   # size survives a file change
+expect_window "window on screen: false"                   down
 defaults delete $DIFFER_DEFAULTS_SUITE 2>/dev/null || true
 check "no repo, none remembered" "$(cd / && $differ --print 2>&1)" "is not a git repository and none was opened before"
 $differ $fixture --print >/dev/null
