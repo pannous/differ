@@ -5,6 +5,7 @@ root=${0:A:h:h}
 fixture=$root/.build/fixture-repo
 differ=$root/.build/debug/differ
 key_events=$root/.build/key_events
+export DIFFER_DEFAULTS_SUITE=differ-tests   # keeps the user's own last repository untouched
 
 xcrun swift build --package-path $root -q
 sources=($root/Sources/differ/*.swift)
@@ -32,4 +33,10 @@ expect_window "file 1/2  a.txt"                           # no keys
 expect_window "commit 2/2  ·  file 1/1  a.txt"            down right
 expect_window "diff --git a/b.txt b/b.txt"                down
 expect_window "diff --git a/a.txt b/a.txt"                down down up up
+defaults delete $DIFFER_DEFAULTS_SUITE 2>/dev/null || true
+check "no repo, none remembered" "$(cd / && $differ --print 2>&1)" "is not a git repository and none was opened before"
+$differ $fixture --print >/dev/null
+check "no repo, reopens last" "$(cd / && $differ --print)" "file 1/2  a.txt"
+check "inside a repo, prefers it over the last one" "$(cd $root && $differ --print)" "$(git -C $root log -1 --format=%s)"
+defaults delete $DIFFER_DEFAULTS_SUITE
 exit $failures

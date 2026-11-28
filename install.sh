@@ -13,7 +13,7 @@ cat > $app/Contents/Info.plist <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>differ</string>
-  <key>CFBundleIdentifier</key><string>com.pannous.differ</string>
+  <key>CFBundleIdentifier</key><string>com.pannous.differ.app</string>
   <key>CFBundleExecutable</key><string>differ</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>

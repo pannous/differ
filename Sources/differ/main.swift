@@ -3,17 +3,56 @@ import SwiftUI
 
 let usage = """
 usage: differ [repository] [--print] [--keys down,right,...]
-  repository   git repository to browse (default: current directory)
+  repository   git repository to browse (default: the current directory if it is one,
+               else the last repository opened, else a folder picker)
   --print      print the selected diff to stdout instead of opening a window
   --keys       arrow keys to apply before showing (up, down, left, right)
 """
+let defaultsSuite = ProcessInfo.processInfo.environment["DIFFER_DEFAULTS_SUITE"] ?? "com.pannous.differ"
+let lastRepositoryKey = "lastRepository"
+let defaults = UserDefaults(suiteName: defaultsSuite)!
+let currentDirectory = FileManager.default.currentDirectoryPath
+
+func warn(_ message: String) {
+    FileHandle.standardError.write(Data("differ: \(message)\n".utf8))
+}
 
 func fail(_ message: String) -> Never {
-    FileHandle.standardError.write(Data("differ: \(message)\n".utf8))
+    warn(message)
     exit(1)
 }
 
-var repositoryPath = FileManager.default.currentDirectoryPath
+func openRepository(_ path: String) throws -> Navigator {
+    try Navigator(repository: URL(fileURLWithPath: path))
+}
+
+/// Asks for a folder until it is a git repository; cancelling quits.
+func pickRepository() -> Navigator {
+    NSApplication.shared.setActivationPolicy(.regular)
+    NSApp.activate()
+    while true {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.message = "Choose a git repository"
+        guard panel.runModal() == .OK, let url = panel.url else { exit(0) }
+        do { return try openRepository(url.path) } catch { NSAlert(error: error).runModal() }
+    }
+}
+
+func resolveNavigator() -> Navigator {
+    if let path = explicitRepository {
+        do { return try openRepository(path) } catch { fail("\(error)") }
+    }
+    if let current = try? openRepository(currentDirectory) { return current }
+    if let last = defaults.string(forKey: lastRepositoryKey) {
+        do { return try openRepository(last) } catch { warn("cannot reopen last repository: \(error)") }
+    }
+    guard !printOnly else { fail("\(currentDirectory) is not a git repository and none was opened before\n\(usage)") }
+    return pickRepository()
+}
+
+var explicitRepository: String?
 var printOnly = false
 var initialKeys: [Key] = []
 var arguments = CommandLine.arguments.dropFirst()
@@ -27,16 +66,12 @@ while let argument = arguments.popFirst() {
             return key
         }
     case "-h", "--help": print(usage); exit(0)
-    default: repositoryPath = argument
+    default: explicitRepository = argument
     }
 }
 
-let navigator: Navigator
-do {
-    navigator = try Navigator(repository: URL(fileURLWithPath: repositoryPath))
-} catch {
-    fail("\(error)")
-}
+let navigator = resolveNavigator()
+defaults.set(navigator.repository.path, forKey: lastRepositoryKey)
 initialKeys.forEach(navigator.handle)
 
 if printOnly {
