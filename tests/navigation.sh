@@ -40,6 +40,8 @@ expect_window "font size: 12"                             # no keys
 expect_window "font size: 14"                             control+plus control+plus
 expect_window "font size: 11"                             control+minus
 expect_window "font size: 14"                             control+plus down control+plus   # size survives a file change
+expect_window "font size: 14"                             command+plus command+shift+plus
+expect_window "font size: 11"                             command+minus
 expect_window "window on screen: false"                   down
 expect_window "selection stays on text: true"             select
 expect_window "copied: diff"                              select control+c

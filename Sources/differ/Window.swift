@@ -7,7 +7,7 @@ let copyCharacter = "c"                                            // with Comma
 let copyPasteboard = ProcessInfo.processInfo.environment["DIFFER_PASTEBOARD"]
     .map { NSPasteboard(name: NSPasteboard.Name($0)) } ?? .general
 let editCharacter = "e"                                            // with Command: open in the editor
-let fontSizeSteps: [String: CGFloat] = ["+": 1, "=": 1, "-": -1]   // with Control; "=" is the unshifted "+" key
+let fontSizeSteps: [String: CGFloat] = ["+": 1, "=": 1, "-": -1]   // with Command or Control; "=" is the unshifted "+" key
 let windowSize = NSSize(width: 1000, height: 750)
 
 func makeDiffWindow(for navigator: Navigator, textSize: TextSize) -> NSWindow {
@@ -28,13 +28,14 @@ func showLocation(of navigator: Navigator, inTitleOf window: NSWindow) {
     }
 }
 
-/// Arrow keys navigate, Control +/− resize the text, ⌘C/⌃C copy, q/Esc quit; everything else goes on to the window.
+/// Arrow keys navigate, ⌘/⌃ +/− resize the text, ⌘C/⌃C copy, q/Esc quit; everything else goes on to the window.
 func installKeyMonitor(for navigator: Navigator, textSize: TextSize) -> Any? {
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
         let character = event.charactersIgnoringModifiers ?? ""
         let modifiers = event.modifierFlags
-        if modifiers.contains(.control), let step = fontSizeSteps[character] { textSize.change(by: step); return nil }
-        if !modifiers.isDisjoint(with: [.control, .command]), character == copyCharacter {
+        let commandOrControl = !modifiers.isDisjoint(with: [.control, .command])
+        if commandOrControl, let step = fontSizeSteps[character] { textSize.change(by: step); return nil }
+        if commandOrControl, character == copyCharacter {
             copySelection(in: event.window)
             return nil
         }
