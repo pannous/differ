@@ -50,13 +50,10 @@ struct DiffView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
                 Text(navigator.header).font(.subheadline)
-                HStack {
-                    Text(navigator.location).font(.headline)
-                    Spacer()
-                    Text(helpText).font(.caption).foregroundStyle(.secondary)
-                }
+                Spacer()
+                Text(helpText).font(.caption).foregroundStyle(.secondary)
             }
             .padding(10)
             Divider()

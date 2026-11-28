@@ -1,2 +1,2 @@
-- swiftly's default toolchain (6.0.3) cannot build AppKit against the current macOS SDK; builds use `xcrun swift` (Xcode 6.4.2). Upgrade or drop swiftly.
+- DONE (swiftly now on 6.4.3) swiftly's default toolchain (6.0.3) cannot build AppKit against the current macOS SDK; builds use `xcrun swift` (Xcode 6.4.2). Upgrade or drop swiftly.
 - DONE (69692c0, reopens the last repository) Launching differ.app from Finder/Dock (no folder argument) fails because the working directory is /; it should show a folder picker instead.

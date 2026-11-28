@@ -10,9 +10,17 @@ func makeDiffWindow(for navigator: Navigator) -> NSWindow {
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
                           backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    window.title = "differ — \(navigator.repository.lastPathComponent)"
+    window.subtitle = navigator.repository.lastPathComponent
     window.contentView = NSHostingView(rootView: DiffView(navigator: navigator))
+    showLocation(of: navigator, inTitleOf: window)
     return window
+}
+
+/// Title bar shows "commit i/N · file j/M path" and follows every navigation step.
+func showLocation(of navigator: Navigator, inTitleOf window: NSWindow) {
+    window.title = withObservationTracking { navigator.location } onChange: {
+        DispatchQueue.main.async { showLocation(of: navigator, inTitleOf: window) }
+    }
 }
 
 /// Arrow keys navigate, q/Esc quit; everything else goes on to the window.

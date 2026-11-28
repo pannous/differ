@@ -28,6 +28,7 @@ DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay) {
     DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay) {
         window.contentView!.layoutSubtreeIfNeeded()
         print(navigator.location)
+        print("title:", window.title)
         print(textViews(in: window.contentView!).map { $0.string.components(separatedBy: "\n")[0] }.joined())
         exit(0)
     }
