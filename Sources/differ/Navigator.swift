@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 enum Key: String, CaseIterable {
     case up, down, left, right
@@ -6,12 +7,13 @@ enum Key: String, CaseIterable {
 
 /// Position in history: arrow down/up walk files (spilling into the neighbouring commit),
 /// arrow right/left walk to the older/newer commit.
-final class Navigator: ObservableObject {
+@Observable
+final class Navigator {
     let repository: URL
     let commits: [Commit]
-    @Published private(set) var commitIndex = 0
-    @Published private(set) var fileIndex = 0
-    private var fileCache: [Int: [FileDiff]] = [:]
+    private(set) var commitIndex = 0
+    private(set) var fileIndex = 0
+    @ObservationIgnored private var fileCache: [Int: [FileDiff]] = [:]
 
     init(repository: URL) throws {
         self.repository = repository

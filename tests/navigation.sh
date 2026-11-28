@@ -4,18 +4,22 @@ set -euo pipefail
 root=${0:A:h:h}
 fixture=$root/.build/fixture-repo
 differ=$root/.build/debug/differ
+key_events=$root/.build/key_events
 
 xcrun swift build --package-path $root -q
+sources=($root/Sources/differ/*.swift)
+xcrun swiftc -o $key_events ${sources:#*/main.swift} $root/tests/key_events/main.swift
 rm -rf $fixture && mkdir -p $fixture && cd $fixture
-git init -q && git config user.name tester && git config user.email tester@example.invalid
+git init -q
 print "one" > a.txt && git add . && git commit -qm first
 print "two" > a.txt && print "beta" > b.txt && git add . && git commit -qm second
 
 failures=0
-expect() { # keys, expected substring
-  local output=$($differ $fixture --print --keys "$1")
-  if [[ $output == *"$2"* ]]; then print "ok   [$1] $2"; else print "FAIL [$1] expected '$2' in:\n$output"; failures+=1; fi
+check() { # label, output, expected substring
+  if [[ $2 == *"$3"* ]]; then print "ok   [$1] $3"; else print "FAIL [$1] expected '$3' in:\n$2"; failures+=1; fi
 }
+expect() { check "$1" "$($differ $fixture --print --keys "$1")" "$2"; }
+expect_window() { check "window: $*[2,-1]" "$($key_events $fixture $*[2,-1])" "$1"; } # expected, keys...
 expect ""            "second"
 expect ""            "-one"
 expect ""            "+two"
@@ -24,4 +28,8 @@ expect "down,down"   "first"
 expect "right"       "+one"
 expect "right,left"  "file 1/2  a.txt"
 expect "up"          "file 1/2  a.txt"
+expect_window "file 1/2  a.txt"                           # no keys
+expect_window "commit 2/2  ·  file 1/1  a.txt"            down right
+expect_window "diff --git a/b.txt b/b.txt"                down
+expect_window "diff --git a/a.txt b/a.txt"                down down up up
 exit $failures

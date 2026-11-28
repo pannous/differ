@@ -1,10 +1,13 @@
+import AppKit
 import SwiftUI
 
-let addedBackground = Color.green.opacity(0.25)
-let removedBackground = Color.red.opacity(0.25)
-let hunkColor = Color.cyan
-let metaColor = Color.secondary
-let diffFont = Font.system(size: 12, design: .monospaced)
+let addedBackground = NSColor.systemGreen.withAlphaComponent(0.25)
+let removedBackground = NSColor.systemRed.withAlphaComponent(0.25)
+let hunkColor = NSColor.systemCyan
+let metaColor = NSColor.secondaryLabelColor
+let contextColor = NSColor.labelColor
+let diffFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+let diffInset = NSSize(width: 8, height: 8)
 let helpText = "↓↑ file   →← commit (older/newer)   q quit"
 
 enum LineKind {
@@ -19,30 +22,36 @@ enum LineKind {
         else { self = .meta }
     }
 
-    var background: Color {
+    var attributes: [NSAttributedString.Key: Any] {
+        var attributes: [NSAttributedString.Key: Any] = [.font: diffFont, .foregroundColor: foreground]
+        if let background { attributes[.backgroundColor] = background }
+        return attributes
+    }
+
+    private var background: NSColor? {
         switch self {
         case .added: addedBackground
         case .removed: removedBackground
-        default: .clear
+        default: nil
         }
     }
 
-    var foreground: Color {
+    private var foreground: NSColor {
         switch self {
         case .hunk: hunkColor
         case .meta: metaColor
-        default: .primary
+        default: contextColor
         }
     }
 }
 
 struct DiffView: View {
-    @ObservedObject var navigator: Navigator
+    let navigator: Navigator
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(navigator.header).font(.headline).textSelection(.enabled)
+                Text(navigator.header).font(.headline)
                 HStack {
                     Text(navigator.location).font(.subheadline)
                     Spacer()
@@ -51,22 +60,48 @@ struct DiffView: View {
             }
             .padding(10)
             Divider()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array((navigator.file?.lines ?? []).enumerated()), id: \.offset) { _, line in
-                        let kind = LineKind(line)
-                        Text(line.isEmpty ? " " : line)
-                            .font(diffFont)
-                            .foregroundStyle(kind.foreground)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(kind.background)
-                    }
-                }
-                .textSelection(.enabled)
-                .padding(8)
-            }
-            .id(navigator.position)
+            DiffText(lines: navigator.file?.lines ?? [])
         }
         .frame(minWidth: 600, minHeight: 400)
+    }
+}
+
+/// Read-only AppKit text view: fast for large diffs, selectable, scrolls back to the top for each new file.
+struct DiffText: NSViewRepresentable {
+    let lines: [String]
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSTextView.scrollableTextView()
+        let textView = scrollView.documentView as! NSTextView
+        textView.textContainer?.replaceLayoutManager(FullWidthBackgroundLayoutManager())
+        textView.isEditable = false
+        textView.textContainerInset = diffInset
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        let textView = scrollView.documentView as! NSTextView
+        textView.textStorage?.setAttributedString(render(lines))
+        textView.scrollToBeginningOfDocument(nil)
+    }
+
+    private func render(_ lines: [String]) -> NSAttributedString {
+        let text = NSMutableAttributedString()
+        for line in lines {
+            text.append(NSAttributedString(string: line + "\n", attributes: LineKind(line).attributes))
+        }
+        return text
+    }
+}
+
+/// Paints added/removed backgrounds across the whole line instead of only behind the glyphs.
+final class FullWidthBackgroundLayoutManager: NSLayoutManager {
+    override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
+                                          forCharacterRange charRange: NSRange, color: NSColor) {
+        let width = textContainers.first?.size.width ?? 0
+        let rects = (0..<rectCount).map { index in
+            NSRect(x: 0, y: rectArray[index].minY, width: width, height: rectArray[index].height)
+        }
+        super.fillBackgroundRectArray(rects, count: rectCount, forCharacterRange: charRange, color: color)
     }
 }

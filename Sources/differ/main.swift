@@ -7,9 +7,6 @@ usage: differ [repository] [--print] [--keys down,right,...]
   --print      print the selected diff to stdout instead of opening a window
   --keys       arrow keys to apply before showing (up, down, left, right)
 """
-let quitCharacters: Set<String> = ["q", "\u{1B}"]
-let keyCodes: [UInt16: Key] = [126: .up, 125: .down, 123: .left, 124: .right]
-let windowSize = NSSize(width: 1000, height: 750)
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("differ: \(message)\n".utf8))
@@ -49,21 +46,14 @@ if printOnly {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
+    var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: windowSize),
-                          styleMask: [.titled, .closable, .resizable, .miniaturizable],
-                          backing: .buffered, defer: false)
-        window.title = "differ — \(navigator.repository.lastPathComponent)"
-        window.contentView = NSHostingView(rootView: DiffView(navigator: navigator))
+        window = makeDiffWindow(for: navigator)
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.mainMenu = quitMenu()
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if let key = keyCodes[event.keyCode] { navigator.handle(key); return nil }
-            if quitCharacters.contains(event.charactersIgnoringModifiers ?? "") { NSApp.terminate(nil); return nil }
-            return event
-        }
+        keyMonitor = installKeyMonitor(for: navigator)
         NSApp.activate(ignoringOtherApps: true)
     }
 
