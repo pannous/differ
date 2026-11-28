@@ -40,6 +40,9 @@ expect_window "font size: 14"                             control+plus control+p
 expect_window "font size: 11"                             control+minus
 expect_window "font size: 14"                             control+plus down control+plus   # size survives a file change
 expect_window "window on screen: false"                   down
+expect_window "selection stays on text: true"             select
+expect_window "copied: diff"                              select control+c
+expect_window "copied: diff"                              select command+c
 defaults delete $DIFFER_DEFAULTS_SUITE 2>/dev/null || true
 check "no repo, none remembered" "$(cd / && $differ --print 2>&1)" "is not a git repository and none was opened before"
 $differ $fixture --print >/dev/null

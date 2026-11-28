@@ -88,22 +88,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window = makeDiffWindow(for: navigator, textSize: textSize)
         window.center()
         window.makeKeyAndOrderFront(nil)
-        NSApp.mainMenu = quitMenu()
+        NSApp.mainMenu = makeMainMenu()
         keyMonitor = installKeyMonitor(for: navigator, textSize: textSize)
         NSApp.activate(ignoringOtherApps: true)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-
-    private func quitMenu() -> NSMenu {
-        let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Quit differ", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let appItem = NSMenuItem()
-        appItem.submenu = appMenu
-        let menu = NSMenu()
-        menu.addItem(appItem)
-        return menu
-    }
 }
 
 let app = NSApplication.shared

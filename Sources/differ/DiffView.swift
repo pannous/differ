@@ -112,9 +112,13 @@ struct DiffText: NSViewRepresentable {
 }
 
 /// Paints added/removed backgrounds across the whole line instead of only behind the glyphs.
+/// The selection highlight comes through here too and must stay exactly on the selected text.
 final class FullWidthBackgroundLayoutManager: NSLayoutManager {
     override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
                                           forCharacterRange charRange: NSRange, color: NSColor) {
+        guard color == addedBackground || color == removedBackground else {
+            return super.fillBackgroundRectArray(rectArray, count: rectCount, forCharacterRange: charRange, color: color)
+        }
         let width = textContainers.first?.size.width ?? 0
         let rects = (0..<rectCount).map { index in
             NSRect(x: 0, y: rectArray[index].minY, width: width, height: rectArray[index].height)
