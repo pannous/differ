@@ -7,6 +7,7 @@ let copyCharacter = "c"                                            // with Comma
 let copyPasteboard = ProcessInfo.processInfo.environment["DIFFER_PASTEBOARD"]
     .map { NSPasteboard(name: NSPasteboard.Name($0)) } ?? .general
 let editCharacter = "e"                                            // with Command: open in the editor
+let revertCharacter = "u"                                          // with Command: undo the shown file's change
 let fontSizeSteps: [String: CGFloat] = ["+": 1, "=": 1, "-": -1]   // with Command or Control; "=" is the unshifted "+" key
 let windowSize = NSSize(width: 1000, height: 750)
 
@@ -41,6 +42,12 @@ func installKeyMonitor(for navigator: Navigator, textSize: TextSize) -> Any? {
         }
         if modifiers.contains(.command), character == editCharacter {
             do { try navigator.openInEditor(atDiffLine: selectedDiffLine(in: event.window)) } catch { report(error) }
+            return nil
+        }
+        if modifiers.contains(.command), character == revertCharacter {
+            if let question = navigator.revertQuestion, confirm(question) {
+                do { try navigator.revertShownFile() } catch { report(error) }
+            }
             return nil
         }
         if let key = keyCodes[event.keyCode] { navigator.handle(key); return nil }
@@ -82,10 +89,19 @@ func selectedDiffLine(in window: NSWindow?) -> Int? {
     return prefix.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
 }
 
-/// Failures the user caused by a key press are shown, not swallowed.
-func report(_ error: Error) {
+/// Failures the user caused by a key press are shown, not swallowed. Swappable so tests stay invisible.
+var report: (Error) -> Void = { error in
     FileHandle.standardError.write(Data("differ: \(error)\n".utf8))
     let alert = NSAlert()
     alert.messageText = "\(error)"
     alert.runModal()
+}
+
+/// Asks before changing the repository. Swappable so tests stay invisible.
+var confirm: (String) -> Bool = { question in
+    let alert = NSAlert()
+    alert.messageText = question
+    alert.addButton(withTitle: "Undo")
+    alert.addButton(withTitle: "Cancel")
+    return alert.runModal() == .alertFirstButtonReturn
 }

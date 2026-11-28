@@ -15,6 +15,7 @@ let keyPresses: [String: KeyPress] = [
     "command+minus": KeyPress(code: 27, characters: "-", flags: .command),
     "control+c": KeyPress(code: 8, characters: "c", flags: .control),
     "command+c": KeyPress(code: 8, characters: "c", flags: .command),
+    "command+u": KeyPress(code: 32, characters: "u", flags: .command),
     "command+e": KeyPress(code: 14, characters: "e", flags: .command),
 ]
 let selectStep = "select"                     // "select" or "select:N": selects the start of diff line N before any key press
@@ -24,6 +25,8 @@ let sampleFraction: CGFloat = 0.8             // across the line, far right of t
 let settleDelay = 0.3
 let hiddenOrigin = NSPoint(x: -20000, y: -20000)
 
+confirm = { question in print("confirm:", question.components(separatedBy: "\n")[0]); return true }
+report = { error in print("error:", error) }
 let navigator = try! Navigator(repository: URL(fileURLWithPath: CommandLine.arguments[1]))
 let textSize = TextSize()
 let steps = Array(CommandLine.arguments.dropFirst(2))

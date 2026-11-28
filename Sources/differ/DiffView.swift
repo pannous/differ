@@ -9,7 +9,7 @@ let contextColor = NSColor.labelColor
 let defaultFontSize: CGFloat = 12
 let fontSizeRange: ClosedRange<CGFloat> = 8...40
 let diffInset = NSSize(width: 8, height: 8)
-let helpText = "↓↑ file   →← commit (older/newer)   ⌘± text size   ⌘E edit   q quit"
+let helpText = "↓↑ file   →← commit (older/newer)   ⌘± text size   ⌘E edit   ⌘U undo file   q quit"
 
 @Observable
 final class TextSize {

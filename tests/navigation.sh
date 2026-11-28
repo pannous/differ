@@ -57,6 +57,32 @@ edit 7  select:9 command+e     # the "+seven" line
 edit 7  select:8 command+e     # the removed "-7" line: where it was
 edit 8  select:10 command+e    # context line after the change
 edit 7  select:9 control+plus command+e   # resizing keeps the cursor
+# ⌘U undoes one file of a commit in the middle of the chain; a fresh fixture per case.
+revert_fixture=$root/.build/fixture-revert
+new_revert_fixture() {
+  rm -rf $revert_fixture && mkdir -p $revert_fixture && cd $revert_fixture && git init -q
+  print -l {1..10} > numbers.txt && print a > other.txt && git add . && git commit -qm numbers
+  sed -i '' 's/^7$/seven/' numbers.txt && print b > other.txt && git commit -qam seven
+  sed -i '' 's/^3$/three/' numbers.txt && git commit -qam three
+}
+state() { git -C $revert_fixture log --format=%s | tr '\n' '|'; print -n " "; tr '\n' ',' < $revert_fixture/numbers.txt; print -n " other=$(<$revert_fixture/other.txt) status=$(git -C $revert_fixture status --porcelain | tr '\n' ' ')"; }
+new_revert_fixture
+output=$($key_events $revert_fixture right command+u)
+check "undo file: asks first" "$output" "confirm: Undo the changes to numbers.txt from"
+check "undo file: shows the new commit" "$output" "title: commit 1/4  ·  file 1/1  numbers.txt"
+check "undo file: only that file, later commits kept" "$(state)" "1,2,three,4,5,6,7,8,9,10, other=b status="
+check "undo file: commit message" "$(git -C $revert_fixture log -1 --format=%s)" "revert: numbers.txt from"
+new_revert_fixture
+sed -i '' 's/^seven$/SEVEN/' numbers.txt && git commit -qam SEVEN
+before=$(state)
+output=$($key_events $revert_fixture right right command+u)
+check "undo file: conflict is reported" "$output" "error: git apply"
+check "undo file: conflict leaves the repo as it was" "$(state)" "$before"
+new_revert_fixture
+sed -i '' 's/^1$/mine/' numbers.txt
+output=$($key_events $revert_fixture right command+u)
+check "undo file: uncommitted edits are refused" "$output" "error: git apply"
+check "undo file: uncommitted edits survive" "$(state)" "three|seven|numbers| mine,2,three,4,5,6,seven,8,9,10, other=b status= M numbers.txt"
 defaults delete $DIFFER_DEFAULTS_SUITE 2>/dev/null || true
 check "no repo, none remembered" "$(cd / && $differ --print 2>&1)" "is not a git repository and none was opened before"
 $differ $fixture --print >/dev/null

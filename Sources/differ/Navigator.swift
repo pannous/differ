@@ -12,7 +12,7 @@ enum Key: String, CaseIterable {
 @Observable
 final class Navigator {
     let repository: URL
-    let commits: [Commit]
+    private(set) var commits: [Commit]
     private(set) var commitIndex = 0
     private(set) var fileIndex = 0
     @ObservationIgnored private var fileCache: [Int: [FileDiff]] = [:]
@@ -65,6 +65,24 @@ final class Navigator {
         let target = commitIndex + offset
         guard commits.indices.contains(target) else { return }
         commitIndex = target
+        fileIndex = 0
+    }
+
+    var revertQuestion: String? {
+        file.map { "Undo the changes to \($0.path) from \(commit.shortHash) “\(commit.subject)”?\n\nThis adds a new commit for that file only; the history stays intact." }
+    }
+
+    /// Undoes the shown file's part of the shown commit (any commit, not only the newest) as a new commit.
+    /// `git apply` changes nothing when the change no longer applies cleanly or the file has uncommitted edits.
+    func revertShownFile() throws {
+        guard let file else { throw GitError(description: "this commit changes no file") }
+        let patch = try Git.run(["show", "--format=", "--binary", "--diff-merges=first-parent", commit.hash, "--", file.path], in: repository)
+        _ = try Git.run(["apply", "--reverse", "--index", "-"], input: patch, in: repository)
+        let message = "revert: \(file.path) from \(commit.shortHash) “\(commit.subject)”"
+        _ = try Git.run(["commit", "--quiet", "-m", message, "--", file.path], in: repository)
+        commits = try Git.commits(in: repository)
+        fileCache = [:]
+        commitIndex = 0
         fileIndex = 0
     }
 

@@ -20,17 +20,25 @@ struct GitError: Error, CustomStringConvertible {
 }
 
 enum Git {
-    static func run(_ arguments: [String], in repository: URL) throws -> String {
+    static func run(_ arguments: [String], input: String? = nil, in repository: URL) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: gitExecutable)
         process.arguments = ["-C", repository.path] + arguments
-        let output = Pipe(), errors = Pipe()
+        let output = Pipe(), errors = Pipe(), standardInput = Pipe()
         process.standardOutput = output
         process.standardError = errors
+        if input != nil { process.standardInput = standardInput }
+        // A semaphore, not waitUntilExit(): that spins the run loop, letting key presses and timers run mid-command.
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
         try process.run()
+        if let input {
+            standardInput.fileHandleForWriting.write(Data(input.utf8))
+            try standardInput.fileHandleForWriting.close()
+        }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         let errorData = errors.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        exited.wait()
         guard process.terminationStatus == 0 else {
             let message = String(decoding: errorData, as: UTF8.self)
             throw GitError(description: "git \(arguments.joined(separator: " ")) failed: \(message)")
