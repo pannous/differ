@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 
 let usage = """
-usage: differ [repository] [--print] [--keys down,right,...]
-  repository   git repository to browse (default: the current directory if it is one,
-               else the last repository opened, else a folder picker)
+usage: differ [path] [--print] [--keys down,right,...]
+  path         git repository, or a folder or file in one to see only its history (default: the
+               current directory if it is in a repository, else the last one opened, else a folder picker)
   --print      print the selected diff to stdout instead of opening a window
   --keys       arrow keys to apply before showing (up, down, left, right)
 """
@@ -23,7 +23,7 @@ func fail(_ message: String) -> Never {
 }
 
 func openRepository(_ path: String) throws -> Navigator {
-    try Navigator(repository: URL(fileURLWithPath: path))
+    try Navigator(path: URL(fileURLWithPath: path))
 }
 
 /// Asks for a folder until it is a git repository; cancelling quits.

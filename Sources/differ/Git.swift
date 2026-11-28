@@ -46,9 +46,11 @@ enum Git {
         return String(decoding: data, as: UTF8.self)
     }
 
+    static func pathArguments(_ scope: String?) -> [String] { scope.map { ["--", $0] } ?? [] }
+
     /// Newest first, as `git log` lists them.
-    static func commits(in repository: URL) throws -> [Commit] {
-        let log = try run(["log", "--date=short", "--format=\(commitLogFormat)"], in: repository)
+    static func commits(in repository: URL, scope: String?) throws -> [Commit] {
+        let log = try run(["log", "--date=short", "--format=\(commitLogFormat)"] + pathArguments(scope), in: repository)
         return log.split(separator: "\n").map { line in
             let fields = line.components(separatedBy: commitFieldSeparator)
             return Commit(hash: fields[0], shortHash: fields[1], author: fields[2], date: fields[3], subject: fields[4])
@@ -56,8 +58,9 @@ enum Git {
     }
 
     /// The diff of a commit against its (first) parent, split into one entry per file.
-    static func fileDiffs(of commit: Commit, in repository: URL) throws -> [FileDiff] {
-        let patch = try run(["show", "--format=", "--no-color", "-M", "--diff-merges=first-parent", commit.hash], in: repository)
+    static func fileDiffs(of commit: Commit, scope: String?, in repository: URL) throws -> [FileDiff] {
+        let patch = try run(["show", "--format=", "--no-color", "-M", "--diff-merges=first-parent", commit.hash]
+                            + pathArguments(scope), in: repository)
         var files: [FileDiff] = []
         var path = "", lines: [String] = []
         func flush() { if !lines.isEmpty { files.append(FileDiff(path: path, lines: lines)) } }

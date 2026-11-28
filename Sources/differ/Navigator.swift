@@ -11,16 +11,29 @@ enum Key: String, CaseIterable {
 /// arrow right/left walk to the older/newer commit.
 @Observable
 final class Navigator {
+    /// The repository's top folder: diff paths are relative to it.
     let repository: URL
+    /// Path relative to the top folder that limits history and diffs (a file or subfolder), or nil for everything.
+    let scope: String?
     private(set) var commits: [Commit]
     private(set) var commitIndex = 0
     private(set) var fileIndex = 0
     @ObservationIgnored private var fileCache: [Int: [FileDiff]] = [:]
 
-    init(repository: URL) throws {
-        self.repository = repository
-        commits = try Git.commits(in: repository)
-        guard !commits.isEmpty else { throw GitError(description: "no commits in \(repository.path)") }
+    /// `path` may be the repository, a folder inside it or a file inside it.
+    init(path: URL) throws {
+        let target = path.resolvingSymlinksInPath()
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isFolder) else {
+            throw GitError(description: "\(path.path) does not exist")
+        }
+        let folder = isFolder.boolValue ? target : target.deletingLastPathComponent()
+        let topLevel = try Git.run(["rev-parse", "--show-toplevel"], in: folder).trimmingCharacters(in: .newlines)
+        repository = URL(fileURLWithPath: topLevel).resolvingSymlinksInPath()
+        let relative = String(target.path.dropFirst(repository.path.count)).trimmingCharacters(in: ["/"])
+        scope = relative.isEmpty ? nil : relative
+        commits = try Git.commits(in: repository, scope: scope)
+        guard !commits.isEmpty else { throw GitError(description: "no commits touch \(path.path)") }
     }
 
     var commit: Commit { commits[commitIndex] }
@@ -32,7 +45,7 @@ final class Navigator {
         if let cached = fileCache[index] { return cached }
         let diffs: [FileDiff]
         do {
-            diffs = try Git.fileDiffs(of: commits[index], in: repository)
+            diffs = try Git.fileDiffs(of: commits[index], scope: scope, in: repository)
         } catch {
             FileHandle.standardError.write(Data("\(error)\n".utf8))
             diffs = [FileDiff(path: "git error", lines: ["-\(error)"])]
@@ -80,7 +93,7 @@ final class Navigator {
         _ = try Git.run(["apply", "--reverse", "--index", "-"], input: patch, in: repository)
         let message = "revert: \(file.path) from \(commit.shortHash) “\(commit.subject)”"
         _ = try Git.run(["commit", "--quiet", "-m", message, "--", file.path], in: repository)
-        commits = try Git.commits(in: repository)
+        commits = try Git.commits(in: repository, scope: scope)
         fileCache = [:]
         commitIndex = 0
         fileIndex = 0

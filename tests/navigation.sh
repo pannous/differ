@@ -83,6 +83,18 @@ sed -i '' 's/^1$/mine/' numbers.txt
 output=$($key_events $revert_fixture right command+u)
 check "undo file: uncommitted edits are refused" "$output" "error: git apply"
 check "undo file: uncommitted edits survive" "$(state)" "three|seven|numbers| mine,2,three,4,5,6,seven,8,9,10, other=b status= M numbers.txt"
+# A file or subfolder limits differ to its own history; diff paths stay relative to the repository's top.
+check "file: only its commits" "$($differ $fixture/b.txt --print)" "commit 1/1  ·  file 1/1  b.txt"
+check "file: only its diff" "$($differ $fixture/a.txt --print --keys right)" "commit 2/2  ·  file 1/1  a.txt"
+nested_fixture=$root/.build/fixture-nested
+rm -rf $nested_fixture && mkdir -p $nested_fixture/sub && cd $nested_fixture && git init -q
+print -l {1..5} > sub/x.txt && print top > top.txt && git add . && git commit -qm x
+sed -i '' 's/^2$/two/' sub/x.txt && git commit -qam two
+print changed > top.txt && git commit -qam top
+check "file: relative path from a subfolder" "$(cd $nested_fixture/sub && $differ x.txt --print)" "commit 1/2  ·  file 1/1  sub/x.txt"
+check "folder: only its history" "$($differ $nested_fixture/sub --print)" "+two"
+check "edit from a subfolder: path from the top" "$(DIFFER_EDITOR=/bin/echo $key_events $nested_fixture/sub command+e)" "$nested_fixture/sub/x.txt:1"
+check "missing path is reported" "$($differ $nested_fixture/nope.md --print 2>&1)" "nope.md does not exist"
 defaults delete $DIFFER_DEFAULTS_SUITE 2>/dev/null || true
 check "no repo, none remembered" "$(cd / && $differ --print 2>&1)" "is not a git repository and none was opened before"
 $differ $fixture --print >/dev/null

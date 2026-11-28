@@ -16,7 +16,7 @@ func makeDiffWindow(for navigator: Navigator, textSize: TextSize) -> NSWindow {
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
                           backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    window.subtitle = navigator.repository.lastPathComponent
+    window.subtitle = ([navigator.repository.lastPathComponent] + [navigator.scope].compactMap { $0 }).joined(separator: " · ")
     window.contentView = NSHostingView(rootView: DiffView(navigator: navigator, textSize: textSize))
     showLocation(of: navigator, inTitleOf: window)
     return window
