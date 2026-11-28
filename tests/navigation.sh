@@ -6,6 +6,7 @@ fixture=$root/.build/fixture-repo
 differ=$root/.build/debug/differ
 key_events=$root/.build/key_events
 export DIFFER_DEFAULTS_SUITE=differ-tests   # keeps the user's own last repository untouched
+export DIFFER_PASTEBOARD=differ-tests       # copies never touch the user's clipboard
 
 xcrun swift build --package-path $root -q
 sources=($root/Sources/differ/*.swift)
@@ -43,6 +44,17 @@ expect_window "window on screen: false"                   down
 expect_window "selection stays on text: true"             select
 expect_window "copied: diff"                              select control+c
 expect_window "copied: diff"                              select command+c
+# Second fixture: a 10-line file whose line 7 changes, for ⌘E's file:line.
+lines_fixture=$root/.build/fixture-lines
+rm -rf $lines_fixture && mkdir -p $lines_fixture && cd $lines_fixture && git init -q
+print -l {1..10} > numbers.txt && git add . && git commit -qm numbers
+sed -i '' 's/^7$/seven/' numbers.txt && git commit -qam seven
+edit() { check "edit: $*[2,-1]" "$(DIFFER_EDITOR=/bin/echo $key_events $lines_fixture $*[2,-1])" "$lines_fixture/numbers.txt:$1"; } # line, steps...
+edit 4  command+e              # no cursor: first hunk starts at line 4
+edit 7  select:9 command+e     # the "+seven" line
+edit 7  select:8 command+e     # the removed "-7" line: where it was
+edit 8  select:10 command+e    # context line after the change
+edit 7  select:9 control+plus command+e   # resizing keeps the cursor
 defaults delete $DIFFER_DEFAULTS_SUITE 2>/dev/null || true
 check "no repo, none remembered" "$(cd / && $differ --print 2>&1)" "is not a git repository and none was opened before"
 $differ $fixture --print >/dev/null

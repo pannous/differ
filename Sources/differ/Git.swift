@@ -4,6 +4,7 @@ let gitExecutable = "/usr/bin/git"
 let commitFieldSeparator = "\u{1F}"
 let commitLogFormat = ["%H", "%h", "%an", "%ad", "%s"].joined(separator: commitFieldSeparator)
 let fileHeaderPrefix = "diff --git "
+let hunkHeader = #/^@@ -\d+(?:,\d+)? \+(\d+)/#
 
 struct Commit {
     let hash, shortHash, author, date, subject: String
@@ -62,5 +63,21 @@ enum Git {
         }
         flush()
         return files
+    }
+}
+
+extension FileDiff {
+    /// Line in the commit's version of the file that a diff line points at (a removed line: where it was).
+    /// Before the first hunk (file header lines) or without a diff line: where the first hunk starts.
+    func fileLine(atDiffLine index: Int?) -> Int {
+        let firstHunk = lines.firstIndex { $0.firstMatch(of: hunkHeader) != nil } ?? 0
+        let target = max(index ?? firstHunk, firstHunk)
+        var next = 1, result = 1
+        for line in lines.prefix(target + 1) {
+            if let header = line.firstMatch(of: hunkHeader) { next = Int(header.1)!; result = next; continue }
+            result = next
+            if line.hasPrefix("+") || line.hasPrefix(" ") { next += 1 }
+        }
+        return result
     }
 }

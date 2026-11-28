@@ -4,6 +4,9 @@ import SwiftUI
 let quitCharacters: Set<String> = ["q", "\u{1B}"]
 let keyCodes: [UInt16: Key] = [126: .up, 125: .down, 123: .left, 124: .right]
 let copyCharacter = "c"                                            // with Command or Control (some mice send ⌃C)
+let copyPasteboard = ProcessInfo.processInfo.environment["DIFFER_PASTEBOARD"]
+    .map { NSPasteboard(name: NSPasteboard.Name($0)) } ?? .general
+let editCharacter = "e"                                            // with Command: open in the editor
 let fontSizeSteps: [String: CGFloat] = ["+": 1, "=": 1, "-": -1]   // with Control; "=" is the unshifted "+" key
 let windowSize = NSSize(width: 1000, height: 750)
 
@@ -32,7 +35,11 @@ func installKeyMonitor(for navigator: Navigator, textSize: TextSize) -> Any? {
         let modifiers = event.modifierFlags
         if modifiers.contains(.control), let step = fontSizeSteps[character] { textSize.change(by: step); return nil }
         if !modifiers.isDisjoint(with: [.control, .command]), character == copyCharacter {
-            event.window?.firstResponder?.tryToPerform(#selector(NSText.copy(_:)), with: nil)
+            copySelection(in: event.window)
+            return nil
+        }
+        if modifiers.contains(.command), character == editCharacter {
+            do { try navigator.openInEditor(atDiffLine: selectedDiffLine(in: event.window)) } catch { report(error) }
             return nil
         }
         if let key = keyCodes[event.keyCode] { navigator.handle(key); return nil }
@@ -55,4 +62,29 @@ func makeMainMenu() -> NSMenu {
         menu.addItem(item)
     }
     return menu
+}
+
+/// Plain text of the selection (several selected ranges joined by newlines).
+func copySelection(in window: NSWindow?) {
+    guard let textView = window?.firstResponder as? NSTextView else { return }
+    let text = textView.string as NSString
+    let selected = textView.selectedRanges.map(\.rangeValue).filter { $0.length > 0 }.map(text.substring(with:))
+    guard !selected.isEmpty else { return }
+    copyPasteboard.clearContents()
+    copyPasteboard.setString(selected.joined(separator: "\n"), forType: .string)
+}
+
+/// The diff line holding the cursor, once the user has clicked into the diff.
+func selectedDiffLine(in window: NSWindow?) -> Int? {
+    guard let textView = window?.firstResponder as? NSTextView else { return nil }
+    let prefix = textView.string.prefix(textView.selectedRange().location)
+    return prefix.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+}
+
+/// Failures the user caused by a key press are shown, not swallowed.
+func report(_ error: Error) {
+    FileHandle.standardError.write(Data("differ: \(error)\n".utf8))
+    let alert = NSAlert()
+    alert.messageText = "\(error)"
+    alert.runModal()
 }

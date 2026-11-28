@@ -9,7 +9,7 @@ let contextColor = NSColor.labelColor
 let defaultFontSize: CGFloat = 12
 let fontSizeRange: ClosedRange<CGFloat> = 8...40
 let diffInset = NSSize(width: 8, height: 8)
-let helpText = "↓↑ file   →← commit (older/newer)   ⌃+ ⌃− text size   q quit"
+let helpText = "↓↑ file   →← commit (older/newer)   ⌃+ ⌃− text size   ⌘E edit   q quit"
 
 @Observable
 final class TextSize {
@@ -96,8 +96,14 @@ struct DiffText: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let textView = scrollView.documentView as! NSTextView
+        let selection = textView.selectedRange()
         textView.textStorage?.setAttributedString(render(lines))
-        if context.coordinator.shownLines != lines { textView.scrollToBeginningOfDocument(nil) }
+        if context.coordinator.shownLines == lines {
+            textView.setSelectedRange(selection)          // e.g. after a text size change
+        } else {
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+            textView.scrollToBeginningOfDocument(nil)
+        }
         context.coordinator.shownLines = lines
     }
 

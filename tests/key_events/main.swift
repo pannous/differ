@@ -12,8 +12,9 @@ let keyPresses: [String: KeyPress] = [
     "control+minus": KeyPress(code: 27, characters: "-", flags: .control),
     "control+c": KeyPress(code: 8, characters: "c", flags: .control),
     "command+c": KeyPress(code: 8, characters: "c", flags: .command),
+    "command+e": KeyPress(code: 14, characters: "e", flags: .command),
 ]
-let selectStep = "select"                     // selects the first characters of the diff before any key press
+let selectStep = "select"                     // "select" or "select:N": selects the start of diff line N before any key press
 let selectedRange = NSRange(location: 0, length: 4)
 let blankRowOffset: CGFloat = 400             // a point well below the fixture's short diff
 let sampleFraction: CGFloat = 0.8             // across the line, far right of the selected word
@@ -23,7 +24,8 @@ let hiddenOrigin = NSPoint(x: -20000, y: -20000)
 let navigator = try! Navigator(repository: URL(fileURLWithPath: CommandLine.arguments[1]))
 let textSize = TextSize()
 let steps = Array(CommandLine.arguments.dropFirst(2))
-let keys = steps.filter { $0 != selectStep }.map { keyPresses[$0]! }
+let selectedLine = steps.first { $0.hasPrefix(selectStep) }.map { Int($0.split(separator: ":").last!) ?? 0 }
+let keys = steps.filter { !$0.hasPrefix(selectStep) }.map { keyPresses[$0]! }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let window = makeDiffWindow(for: navigator, textSize: textSize)
@@ -32,8 +34,7 @@ window.ignoresMouseEvents = true
 window.setFrameOrigin(hiddenOrigin)
 window.orderFrontRegardless()
 let keyMonitor = installKeyMonitor(for: navigator, textSize: textSize)
-let pasteboard = NSPasteboard.general
-let savedClipboard = pasteboard.string(forType: .string)
+let pasteboard = copyPasteboard                // a private one under test (DIFFER_PASTEBOARD), never the user's clipboard
 pasteboard.clearContents()
 
 /// The selection highlight must cover only the selected text: far right of the selected line looks like blank space.
@@ -53,10 +54,11 @@ func textViews(in view: NSView) -> [NSTextView] {
 }
 
 DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay) {
-    if steps.contains(selectStep) {
+    if let selectedLine {
         let textView = textViews(in: window.contentView!)[0]
+        let lineStart = textView.string.components(separatedBy: "\n").prefix(selectedLine).reduce(0) { $0 + $1.utf16.count + 1 }
         window.makeFirstResponder(textView)
-        textView.setSelectedRange(selectedRange)
+        textView.setSelectedRange(NSRange(location: lineStart, length: selectedRange.length))
     }
     for key in keys {
         let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: key.flags, timestamp: 0,
@@ -74,8 +76,6 @@ DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay) {
         print("font size:", Int(font.pointSize))
         print("selection stays on text:", selectionStaysOnText(textView))
         print("copied:", pasteboard.string(forType: .string) ?? "")
-        pasteboard.clearContents()
-        if let savedClipboard { pasteboard.setString(savedClipboard, forType: .string) }
         print("window on screen:", NSScreen.screens.contains { $0.frame.intersects(window.frame) } && window.alphaValue > 0)
         exit(0)
     }

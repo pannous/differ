@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+let editorCommand = ProcessInfo.processInfo.environment["DIFFER_EDITOR"] ?? "/usr/local/bin/subl"
+
 enum Key: String, CaseIterable {
     case up, down, left, right
 }
@@ -64,6 +66,17 @@ final class Navigator {
         guard commits.indices.contains(target) else { return }
         commitIndex = target
         fileIndex = 0
+    }
+
+    /// Opens the shown file in the editor at the line the diff line points at (`subl path:line`).
+    func openInEditor(atDiffLine diffLine: Int?) throws {
+        guard let file else { throw GitError(description: "this commit changes no file") }
+        let path = repository.appendingPathComponent(file.path).path
+        guard FileManager.default.fileExists(atPath: path) else { throw GitError(description: "\(file.path) no longer exists") }
+        let editor = Process()
+        editor.executableURL = URL(fileURLWithPath: editorCommand)
+        editor.arguments = ["\(path):\(file.fileLine(atDiffLine: diffLine))"]
+        try editor.run()
     }
 
     var header: String {
