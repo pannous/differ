@@ -1,8 +1,12 @@
 import AppKit
 import SwiftUI
 
-let addedBackground = NSColor.systemGreen.withAlphaComponent(0.25)
-let removedBackground = NSColor.systemRed.withAlphaComponent(0.25)
+let addedBackground = NSColor.systemGreen.withAlphaComponent(0.2)
+let removedBackground = NSColor.systemRed.withAlphaComponent(0.2)
+let addedWordBackground = NSColor.systemGreen.withAlphaComponent(0.55)
+let removedWordBackground = NSColor.systemRed.withAlphaComponent(0.55)
+/// Full-width line color, painted by FullWidthBackgroundLayoutManager beneath word highlights and the selection.
+let lineBackground = NSAttributedString.Key("differLineBackground")
 let hunkColor = NSColor.systemCyan
 let metaColor = NSColor.secondaryLabelColor
 let contextColor = NSColor.labelColor
@@ -20,7 +24,7 @@ final class TextSize {
     }
 }
 
-enum LineKind {
+enum LineKind: Equatable {
     case added, removed, hunk, meta, context
 
     init(_ line: String) {
@@ -34,7 +38,7 @@ enum LineKind {
 
     func attributes(font: NSFont) -> [NSAttributedString.Key: Any] {
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: foreground]
-        if let background { attributes[.backgroundColor] = background }
+        if let background { attributes[lineBackground] = background }
         return attributes
     }
 
@@ -42,6 +46,14 @@ enum LineKind {
         switch self {
         case .added: addedBackground
         case .removed: removedBackground
+        default: nil
+        }
+    }
+
+    var wordBackground: NSColor? {
+        switch self {
+        case .added: addedWordBackground
+        case .removed: removedWordBackground
         default: nil
         }
     }
@@ -109,26 +121,30 @@ struct DiffText: NSViewRepresentable {
 
     private func render(_ lines: [String]) -> NSAttributedString {
         let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let words = changedWords(in: lines)
         let text = NSMutableAttributedString()
-        for line in lines {
-            text.append(NSAttributedString(string: line + "\n", attributes: LineKind(line).attributes(font: font)))
+        for (index, line) in lines.enumerated() {
+            let lineStart = text.length, kind = LineKind(line)
+            text.append(NSAttributedString(string: line + "\n", attributes: kind.attributes(font: font)))
+            for range in words[index] ?? [] {
+                text.addAttribute(.backgroundColor, value: kind.wordBackground!, range: NSRange(location: lineStart + range.location, length: range.length))
+            }
         }
         return text
     }
 }
 
-/// Paints added/removed backgrounds across the whole line instead of only behind the glyphs.
-/// The selection highlight comes through here too and must stay exactly on the selected text.
+/// Paints added/removed line colors across the whole width first; AppKit then draws the changed-word
+/// highlights and the selection on top, each exactly on its own text.
 final class FullWidthBackgroundLayoutManager: NSLayoutManager {
-    override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
-                                          forCharacterRange charRange: NSRange, color: NSColor) {
-        guard color == addedBackground || color == removedBackground else {
-            return super.fillBackgroundRectArray(rectArray, count: rectCount, forCharacterRange: charRange, color: color)
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        enumerateLineFragments(forGlyphRange: glyphsToShow) { fragment, _, container, glyphs, _ in
+            let characters = self.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            guard let color = self.textStorage?.attribute(lineBackground, at: characters.location, effectiveRange: nil) as? NSColor
+            else { return }
+            color.setFill()
+            NSRect(x: origin.x, y: origin.y + fragment.minY, width: container.size.width, height: fragment.height).fill()
         }
-        let width = textContainers.first?.size.width ?? 0
-        let rects = (0..<rectCount).map { index in
-            NSRect(x: 0, y: rectArray[index].minY, width: width, height: rectArray[index].height)
-        }
-        super.fillBackgroundRectArray(rects, count: rectCount, forCharacterRange: charRange, color: color)
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
     }
 }

@@ -43,16 +43,29 @@ let keyMonitor = installKeyMonitor(for: navigator, textSize: textSize)
 let pasteboard = copyPasteboard                // a private one under test (DIFFER_PASTEBOARD), never the user's clipboard
 pasteboard.clearContents()
 
-/// The selection highlight must cover only the selected text: far right of the selected line looks like blank space.
-func selectionStaysOnText(_ textView: NSTextView) -> Bool {
+/// Whether the far right of a diff line looks like blank space below the text (bitmap rows run top-down,
+/// like the flipped text view).
+func rightEdgeIsBlank(atDiffLine diffLine: Int, in textView: NSTextView) -> Bool {
     let bitmap = textView.bitmapImageRepForCachingDisplay(in: textView.bounds)!
     textView.cacheDisplay(in: textView.bounds, to: bitmap)
-    let line = textView.layoutManager!.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
-    let lineY = line.midY + textView.textContainerOrigin.y          // the text view is flipped, like bitmap rows
+    let lineStart = textView.string.components(separatedBy: "\n").prefix(diffLine).reduce(0) { $0 + $1.utf16.count + 1 }
+    let glyph = textView.layoutManager!.glyphIndexForCharacter(at: lineStart)
+    let line = textView.layoutManager!.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+    let lineY = line.midY + textView.textContainerOrigin.y
     let scale = CGFloat(bitmap.pixelsWide) / textView.bounds.width
     let sampleX = Int(CGFloat(bitmap.pixelsWide) * sampleFraction)
     func pixel(_ y: CGFloat) -> NSColor? { bitmap.colorAt(x: sampleX, y: Int(y * scale)) }
     return pixel(lineY) == pixel(lineY + blankRowOffset)
+}
+
+/// The text of every run shown with this word highlight, joined by "|".
+func highlighted(_ color: NSColor, in textView: NSTextView) -> String {
+    let storage = textView.textStorage!
+    var runs: [String] = []
+    storage.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+        if value as? NSColor == color { runs.append(storage.attributedSubstring(from: range).string) }
+    }
+    return runs.joined(separator: "|")
 }
 
 func textViews(in view: NSView) -> [NSTextView] {
@@ -80,7 +93,11 @@ DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay) {
         print("title:", window.title)
         print(textView.string.components(separatedBy: "\n")[0])
         print("font size:", Int(font.pointSize))
-        print("selection stays on text:", selectionStaysOnText(textView))
+        print("added words:", highlighted(addedWordBackground, in: textView))
+        print("removed words:", highlighted(removedWordBackground, in: textView))
+        print("selection stays on text:", rightEdgeIsBlank(atDiffLine: 0, in: textView))   // line 0 holds the selection
+        let lastAdded = textView.string.components(separatedBy: "\n").lastIndex { $0.hasPrefix("+") && !$0.hasPrefix("+++") }
+        print("added line spans the width:", lastAdded.map { !rightEdgeIsBlank(atDiffLine: $0, in: textView) } ?? false)
         print("copied:", pasteboard.string(forType: .string) ?? "")
         print("window on screen:", NSScreen.screens.contains { $0.frame.intersects(window.frame) } && window.alphaValue > 0)
         exit(0)

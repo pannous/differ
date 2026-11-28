@@ -95,6 +95,18 @@ check "file: relative path from a subfolder" "$(cd $nested_fixture/sub && $diffe
 check "folder: only its history" "$($differ $nested_fixture/sub --print)" "+two"
 check "edit from a subfolder: path from the top" "$(DIFFER_EDITOR=/bin/echo $key_events $nested_fixture/sub command+e)" "$nested_fixture/sub/x.txt:1"
 check "missing path is reported" "$($differ $nested_fixture/nope.md --print 2>&1)" "nope.md does not exist"
+# Word diff: within a changed line only the words that differ are highlighted.
+words_fixture=$root/.build/fixture-words
+rm -rf $words_fixture && mkdir -p $words_fixture && cd $words_fixture && git init -q
+print 'Each export keeps its header line for other languages and the dispatcher.' > text.md && git add . && git commit -qm first
+print 'Each export keeps its header line for other languages and the dispatcher ONLY where the name is unclear.' > text.md && git commit -qam second
+sed -i '' 's/unclear/ambiguous/' text.md && git commit -qam third
+check "words: only the inserted phrase" "$($key_events $words_fixture right)" "added words:  ONLY where the name is unclear"
+check "words: nothing removed" "$($key_events $words_fixture right)" "removed words: "$'\n'
+check "words: a replaced word, removed side" "$($key_events $words_fixture)" "removed words: unclear"$'\n'
+check "words: a replaced word, added side" "$($key_events $words_fixture)" "added words: ambiguous"$'\n'
+check "words: lines with nothing in common stay plain" "$($key_events $lines_fixture)" "added words: "$'\n'
+check "words: line colour spans the width" "$($key_events $words_fixture)" "added line spans the width: true"
 defaults delete $DIFFER_DEFAULTS_SUITE 2>/dev/null || true
 check "no repo, none remembered" "$(cd / && $differ --print 2>&1)" "is not a git repository and none was opened before"
 $differ $fixture --print >/dev/null
