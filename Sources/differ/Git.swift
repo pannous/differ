@@ -63,7 +63,7 @@ enum Git {
                             + pathArguments(scope), in: repository)
         var files: [FileDiff] = []
         var path = "", lines: [String] = []
-        func flush() { if !lines.isEmpty { files.append(FileDiff(path: path, lines: lines)) } }
+        func flush() { if !lines.isEmpty { files.append(FileDiff(path: path, lines: withoutLayoutChanges(lines))) } }
         for line in patch.components(separatedBy: "\n") {
             if line.hasPrefix(fileHeaderPrefix) {
                 flush()

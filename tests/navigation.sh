@@ -107,6 +107,23 @@ check "words: a replaced word, removed side" "$($key_events $words_fixture)" "re
 check "words: a replaced word, added side" "$($key_events $words_fixture)" "added words: ambiguous"$'\n'
 check "words: lines with nothing in common stay plain" "$($key_events $lines_fixture)" "added words: "$'\n'
 check "words: line colour spans the width" "$($key_events $words_fixture)" "added line spans the width: true"
+# Moved line breaks are no change: a rewrapped paragraph shows as context, a rewrap with one new word marks only it.
+wrap_fixture=$root/.build/fixture-wrap
+rm -rf $wrap_fixture && mkdir -p $wrap_fixture && cd $wrap_fixture && git init -q
+print -l 'Clean compiler first: the specification unfolds from a clean compiler' 'built on first principles, not the other way round.' '' 'Second paragraph.' > spec.md && git add . && git commit -qm first
+print -l 'Clean compiler first: the specification' 'unfolds from a clean compiler built on first' 'principles, not the other way round.' '' 'Second paragraph.' > spec.md && git commit -qam rewrap
+print -l 'Clean compiler first: the specification unfolds from a clean compiler built on' 'first principles, not the other way around.' '' 'Second paragraph.' > spec.md && git commit -qam around
+wrapped=$($differ $wrap_fixture --print --keys right)
+check "rewrap: shown in its new layout" "$wrapped" $'\n unfolds from a clean compiler built on first\n'
+absent() { # label, output, forbidden substring
+  if [[ $2 != *"$3"* ]]; then print "ok   [$1] no '$3'"; else print "FAIL [$1] unexpected '$3' in:\n$2"; failures+=1; fi
+}
+absent "rewrap: no removed lines" "${wrapped//---/}" $'\n-'
+absent "rewrap: no added lines" "${wrapped//+++/}" $'\n+'
+check "rewrap with a new word: only that word" "$($key_events $wrap_fixture)" "added words: around"$'\n'
+check "rewrap with a new word: only the old word" "$($key_events $wrap_fixture)" "removed words: round"$'\n'
+print -l 'Clean compiler first: the specification unfolds from a clean compiler built on' 'first principles, not the other way around.' 'Second paragraph.' > spec.md && git commit -qam joined
+check "a removed blank line still counts" "$($differ $wrap_fixture --print)" $'\n-\n'
 defaults delete $DIFFER_DEFAULTS_SUITE 2>/dev/null || true
 check "no repo, none remembered" "$(cd / && $differ --print 2>&1)" "is not a git repository and none was opened before"
 $differ $fixture --print >/dev/null

@@ -1,50 +1,122 @@
 import Foundation
 
 let wordToken = #/\w+|\s+|./#
-/// Below this share of unchanged text a line pair counts as rewritten: word highlights would only be noise.
+/// Below this share of unchanged text a block counts as rewritten: word highlights would only be noise.
 let minimumSimilarity = 0.4
+let lineBreak = "\n"
 
-/// Changed character ranges per diff line: each removed line is paired with the added line replacing it,
-/// and only the words that differ between the two are marked.
+/// A run of removed lines followed by the added lines replacing it; either side may be empty.
+struct ChangeBlock {
+    let removed: Range<Int>
+    let added: Range<Int>
+}
+
+func changeBlocks(in lines: [String]) -> [ChangeBlock] {
+    var blocks: [ChangeBlock] = []
+    var index = 0
+    func skip(_ kind: LineKind) -> Range<Int> {
+        let start = index
+        while index < lines.count, LineKind(lines[index]) == kind { index += 1 }
+        return start..<index
+    }
+    while index < lines.count {
+        let removed = skip(.removed), added = skip(.added)
+        if removed.isEmpty && added.isEmpty { index += 1 } else { blocks.append(ChangeBlock(removed: removed, added: added)) }
+    }
+    return blocks
+}
+
+/// Changed character ranges per diff line. Each block's removed and added lines are compared as one stream
+/// of words in which a line break counts as a space, so rewrapped text marks only the words that really changed.
 func changedWords(in lines: [String]) -> [Int: [NSRange]] {
     var changes: [Int: [NSRange]] = [:]
-    var index = 0
-    while index < lines.count {
-        guard LineKind(lines[index]) == .removed else { index += 1; continue }
-        let removed = index
-        while index < lines.count, LineKind(lines[index]) == .removed { index += 1 }
-        let added = index
-        while index < lines.count, LineKind(lines[index]) == .added { index += 1 }
-        for (old, new) in zip(removed..<added, added..<index) {
-            guard let (oldRanges, newRanges) = wordChanges(from: lines[old], to: lines[new]) else { continue }
-            changes[old] = oldRanges
-            changes[new] = newRanges
-        }
+    for block in changeBlocks(in: lines) {
+        guard let words = wordChanges(block, in: lines) else { continue }
+        for (line, ranges) in words { changes[line] = merged(ranges) }
     }
     return changes
 }
 
-/// Ranges of removed and inserted words, both lines including their +/- marker; nil when they are too different.
-private func wordChanges(from old: String, to new: String) -> ([NSRange], [NSRange])? {
-    let oldTokens = tokens(of: old), newTokens = tokens(of: new)
-    let difference = newTokens.map(\.text).difference(from: oldTokens.map(\.text))
-    var removedRanges: [NSRange] = [], insertedRanges: [NSRange] = []
-    for change in difference {
-        switch change {
-        case .remove(let offset, _, _): removedRanges.append(oldTokens[offset].range)
-        case .insert(let offset, _, _): insertedRanges.append(newTokens[offset].range)
-        }
+/// The diff with every block that only moves line breaks (or the indentation after them) shown as unchanged
+/// context in its new layout.
+func withoutLayoutChanges(_ lines: [String]) -> [String] {
+    var result = lines
+    for block in changeBlocks(in: lines).reversed() {
+        guard !block.removed.isEmpty, !block.added.isEmpty,
+              BlockText(block.removed, in: lines).tokens == BlockText(block.added, in: lines).tokens else { continue }
+        result.replaceSubrange(block.removed.lowerBound..<block.added.upperBound, with: block.added.map { " " + lines[$0].dropFirst() })
     }
-    let changed = removedRanges.reduce(0) { $0 + $1.length }
-    let longer = max(old.utf16.count, new.utf16.count) - 1
-    guard longer > 0, Double(old.utf16.count - 1 - changed) / Double(longer) >= minimumSimilarity else { return nil }
-    return (merged(removedRanges), merged(insertedRanges))
+    return result
 }
 
-/// Tokens after the +/- marker, with their ranges in the whole line.
-private func tokens(of line: String) -> [(text: Substring, range: NSRange)] {
-    let content = line.dropFirst()
-    return content.matches(of: wordToken).map { match in (match.output, NSRange(match.range, in: line)) }
+/// Changed ranges keyed by diff line; nil when the sides are too different.
+private func wordChanges(_ block: ChangeBlock, in lines: [String]) -> [Int: [NSRange]]? {
+    let old = BlockText(block.removed, in: lines), new = BlockText(block.added, in: lines)
+    var changes: [Int: [NSRange]] = [:], removedLength = 0
+    for change in new.tokens.difference(from: old.tokens) {
+        let (side, offset, isRemoval) = switch change {
+        case .remove(let offset, _, _): (old, offset, true)
+        case .insert(let offset, _, _): (new, offset, false)
+        }
+        guard let (line, range) = side.lineRange(of: offset) else { continue }
+        changes[line, default: []].append(range)
+        if isRemoval { removedLength += range.length }
+    }
+    let longer = max(old.length, new.length)
+    guard longer == 0 || Double(old.length - removedLength) / Double(longer) >= minimumSimilarity else { return nil }
+    return changes
+}
+
+/// One side of a block as a single text: each line's content preceded by a line break.
+private struct BlockText {
+    let lines: Range<Int>
+    let tokens: [Token]
+    let ranges: [NSRange]
+    /// Offset of the line break that starts each line.
+    let lineStarts: [Int]
+    let length: Int
+
+    init(_ lines: Range<Int>, in diff: [String]) {
+        self.lines = lines
+        let contents = lines.map { lineBreak + diff[$0].dropFirst() }
+        lineStarts = contents.reduce(into: [0]) { $0.append($0.last! + $1.utf16.count) }.dropLast()
+        let text = contents.joined()
+        length = text.utf16.count
+        let matches = text.matches(of: wordToken)
+        tokens = matches.map { Token(text: $0.output) }
+        ranges = matches.map { NSRange($0.range, in: text) }
+    }
+
+    /// The token's range within the diff line it starts on (the marker sits where the line break was);
+    /// nil for a bare line break, which has nothing to highlight.
+    func lineRange(of token: Int) -> (Int, NSRange)? {
+        let range = ranges[token]
+        let line = lineStarts.lastIndex { $0 <= range.location }!
+        let start = max(range.location, lineStarts[line] + 1)
+        let end = min(NSMaxRange(range), lineStarts.indices.contains(line + 1) ? lineStarts[line + 1] : length)
+        guard end > start else { return nil }
+        return (lines.lowerBound + line, NSRange(location: start - lineStarts[line], length: end - start))
+    }
+}
+
+/// A word, symbol or whitespace run. Whitespace with a line break matches whitespace without one, so moving a
+/// break is no change; blank lines (paragraphs) and the indentation after a break still count.
+private struct Token: Equatable {
+    let text: Substring
+
+    static func == (left: Token, right: Token) -> Bool {
+        guard let leftSpace = left.space, let rightSpace = right.space else { return left.text == right.text }
+        if leftSpace.isParagraph != rightSpace.isParagraph { return false }
+        if leftSpace.breaks > 0 && rightSpace.breaks > 0 { return leftSpace.indentation == rightSpace.indentation }
+        return leftSpace.breaks > 0 || rightSpace.breaks > 0 || left.text == right.text
+    }
+
+    private var space: (breaks: Int, isParagraph: Bool, indentation: Substring)? {
+        guard text.allSatisfy(\.isWhitespace) else { return nil }
+        let breaks = text.filter(\.isNewline).count
+        let indentation = text.lastIndex(where: \.isNewline).map { text[text.index(after: $0)...] } ?? text
+        return (breaks, breaks > 1, indentation)
+    }
 }
 
 /// Neighbouring changed tokens become one highlighted run.
