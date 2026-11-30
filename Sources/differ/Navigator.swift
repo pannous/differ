@@ -123,3 +123,6 @@ final class Navigator {
         ([header, location] + (file?.lines ?? [])).joined(separator: "\n")
     }
 }
+
+/// Only ever used on the main thread; observation callbacks hop back to it before touching the navigator.
+extension Navigator: @unchecked Sendable {}
