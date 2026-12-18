@@ -7,6 +7,7 @@ differ=$root/.build/debug/differ
 key_events=$root/.build/key_events
 export DIFFER_DEFAULTS_SUITE=differ-tests   # keeps the user's own last repository untouched
 export DIFFER_PASTEBOARD=differ-tests       # copies never touch the user's clipboard
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null   # fixtures stay as written: no global hooks
 
 xcrun swift build --package-path $root -q
 sources=($root/Sources/differ/*.swift)
@@ -124,6 +125,26 @@ check "rewrap with a new word: only that word" "$($key_events $wrap_fixture)" "a
 check "rewrap with a new word: only the old word" "$($key_events $wrap_fixture)" "removed words: round"$'\n'
 print -l 'Clean compiler first: the specification unfolds from a clean compiler built on' 'first principles, not the other way around.' 'Second paragraph.' > spec.md && git commit -qam joined
 check "a removed blank line still counts" "$($differ $wrap_fixture --print)" $'\n-\n'
+# Uncommitted changes (staged, unstaged and new files) come first, before the newest commit.
+dirty_fixture=$root/.build/fixture-dirty
+rm -rf $dirty_fixture && mkdir -p $dirty_fixture/sub && cd $dirty_fixture && git init -q
+print one > a.txt && print x > sub/x.txt && git add . && git commit -qm first
+print two > a.txt && print staged > sub/x.txt && git add sub/x.txt && print new > sub/new.txt && print junk > ignored.log && print '*.log' > .git/info/exclude
+dirty=$($differ $dirty_fixture --print)
+check "uncommitted: shown first" "$dirty" "uncommitted  "
+check "uncommitted: one entry per changed file" "$dirty" "commit 1/2  ·  file 1/3  a.txt"
+check "uncommitted: unstaged edit" "$dirty" "+two"
+check "uncommitted: staged edit" "$($differ $dirty_fixture --print --keys down)" "+staged"
+check "uncommitted: new file" "$($differ $dirty_fixture --print --keys down,down)" "+new"
+absent "uncommitted: ignored files left out" "$($differ $dirty_fixture --print --keys down,down,down)" "junk"
+check "uncommitted: right goes to the newest commit" "$($differ $dirty_fixture --print --keys right)" "first"
+check "uncommitted: limited to the scope" "$($differ $dirty_fixture/sub/x.txt --print)" "commit 1/2  ·  file 1/1  sub/x.txt"
+check "uncommitted: scope without changes has none" "$($differ $dirty_fixture/sub/x.txt --print --keys right)" "commit 2/2"
+check "uncommitted: absent in a clean scope" "$(cd $nested_fixture && $differ top.txt --print)" "commit 1/2  ·  file 1/1  top.txt"
+before=$(git -C $dirty_fixture status --porcelain)
+check "uncommitted: ⌘U refuses" "$($key_events $dirty_fixture command+u)" "uncommitted changes are undone in the editor"
+check "uncommitted: ⌘U changes nothing" "$(git -C $dirty_fixture status --porcelain)" "$before"
+check "uncommitted: edit opens the working file" "$(DIFFER_EDITOR=/bin/echo $key_events $dirty_fixture command+e)" "$dirty_fixture/a.txt:1"
 defaults delete $DIFFER_DEFAULTS_SUITE 2>/dev/null || true
 check "no repo, none remembered" "$(cd / && $differ --print 2>&1)" "is not a git repository and none was opened before"
 $differ $fixture --print >/dev/null
