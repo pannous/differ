@@ -1,20 +1,20 @@
-# differ
+# differ  
 
-A small, keyboard-driven macOS app for reading git history: one file's diff at a time, added lines green, removed lines red.
+A small, keyboard-driven macOS app for reading git history: one file's diff at a time, added lines green, removed lines red.  
 
-## Keys
+## Keys  
 
-| Key | Action |
-|---|---|
-| ↓ / ↑ | next / previous file of the commit (continues into the neighbouring commit) |
-| → / ← | older / newer commit |
-| ⌘+ / ⌘− (or ⌃) | larger / smaller text |
-| ⌘C (or ⌃C) | copy the selection |
-| ⌘E | open the file in Sublime Text at the line under the cursor |
-| ⌘U | undo this file's change from the shown commit, as a new commit (any commit, not only the newest) |
-| q / Esc | quit |
+| Key | Action |  
+|---|---|  
+| ↓ / ↑ | next / previous file of the commit (continues into the neighbouring commit) |  
+| → / ← | older / newer commit |  
+| ⌘+ / ⌘− (or ⌃) | larger / smaller text |  
+| ⌘C (or ⌃C) | copy the selection |  
+| ⌘E | open the file in Sublime Text at the line under the cursor |  
+| ⌘U | undo this file's change from the shown commit, as a new commit (any commit, not only the newest) |  
+| q / Esc | quit |  
 
-## Use
+## Use  
 
 ```sh
 differ                 # the repository you are in (else the last one opened, else a folder picker)
@@ -22,22 +22,24 @@ differ ~/code/project  # a repository
 differ docs/guide.md   # only the commits that changed this file (a folder works too)
 ```
 
-`differ <path> --print --keys down,right` prints the selected diff instead of opening a window.
+Uncommitted changes (staged, unstaged, new files) come first, before the newest commit; ⌘U skips them.  
 
-## Install
+`differ <path> --print --keys down,right` prints the selected diff instead of opening a window.  
 
-Requires macOS 14 and Xcode.
+## Install  
+
+Requires macOS 14 and Xcode.  
 
 ```sh
 ./install.sh   # builds ~/Applications/differ.app and links the differ command into ~/dev/bin
 ```
 
-Set `DIFFER_EDITOR` to use another editor than `/usr/local/bin/subl` (it receives `path:line`).
+Set `DIFFER_EDITOR` to use another editor than `/usr/local/bin/subl` (it receives `path:line`).  
 
-## Tests
+## Tests  
 
 ```sh
 tests/navigation.sh
 ```
 
-Outcome tests against throwaway repositories under `.build/`, including real key events sent to an invisible window.
+Outcome tests against throwaway repositories under `.build/`, including real key events sent to an invisible window.  
