@@ -5,9 +5,19 @@ let commitFieldSeparator = "\u{1F}"
 let commitLogFormat = ["%H", "%h", "%an", "%ad", "%s"].joined(separator: commitFieldSeparator)
 let fileHeaderPrefix = "diff --git "
 let hunkHeader = #/^@@ -\d+(?:,\d+)? \+(\d+)/#
+let differencesFoundStatus: Int32 = 1   // `git diff --no-index` exits with it when the files differ
+let uncommittedLabel = "uncommitted"
 
 struct Commit {
     let hash, shortHash, author, date, subject: String
+
+    /// The working tree's changes against HEAD, staged or not, shown before the newest commit.
+    static var uncommitted: Commit {
+        Commit(hash: "", shortHash: uncommittedLabel, author: NSUserName(),
+               date: Date.now.formatted(.iso8601.year().month().day()), subject: "working tree, staged or not")
+    }
+
+    var isUncommitted: Bool { hash.isEmpty }
 }
 
 struct FileDiff {
@@ -20,7 +30,8 @@ struct GitError: Error, CustomStringConvertible {
 }
 
 enum Git {
-    static func run(_ arguments: [String], input: String? = nil, in repository: URL) throws -> String {
+    static func run(_ arguments: [String], input: String? = nil, acceptedStatuses: Set<Int32> = [0],
+                    in repository: URL) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: gitExecutable)
         process.arguments = ["-C", repository.path] + arguments
@@ -39,7 +50,7 @@ enum Git {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         let errorData = errors.fileHandleForReading.readDataToEndOfFile()
         exited.wait()
-        guard process.terminationStatus == 0 else {
+        guard acceptedStatuses.contains(process.terminationStatus) else {
             let message = String(decoding: errorData, as: UTF8.self)
             throw GitError(description: "git \(arguments.joined(separator: " ")) failed: \(message)")
         }
@@ -59,8 +70,25 @@ enum Git {
 
     /// The diff of a commit against its (first) parent, split into one entry per file.
     static func fileDiffs(of commit: Commit, scope: String?, in repository: URL) throws -> [FileDiff] {
+        if commit.isUncommitted { return try uncommittedFileDiffs(scope: scope, in: repository) }
         let patch = try run(["show", "--format=", "--no-color", "-M", "--diff-merges=first-parent", commit.hash]
                             + pathArguments(scope), in: repository)
+        return split(patch)
+    }
+
+    /// Tracked files against HEAD, then new files git does not ignore.
+    static func uncommittedFileDiffs(scope: String?, in repository: URL) throws -> [FileDiff] {
+        let tracked = try run(["diff", "HEAD", "--no-color", "-M"] + pathArguments(scope), in: repository)
+        let untracked = try run(["ls-files", "--others", "--exclude-standard", "-z"] + pathArguments(scope), in: repository)
+        let added = try untracked.split(separator: "\0").map { path in
+            try run(["diff", "--no-index", "--no-color", "--", "/dev/null", String(path)],
+                    acceptedStatuses: [0, differencesFoundStatus], in: repository)
+        }
+        return split(([tracked] + added).joined())
+    }
+
+    /// A patch split into one entry per file.
+    static func split(_ patch: String) -> [FileDiff] {
         var files: [FileDiff] = []
         var path = "", lines: [String] = []
         func flush() { if !lines.isEmpty { files.append(FileDiff(path: path, lines: withoutLayoutChanges(lines))) } }

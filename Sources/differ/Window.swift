@@ -45,9 +45,9 @@ func installKeyMonitor(for navigator: Navigator, textSize: TextSize) -> Any? {
             return nil
         }
         if modifiers.contains(.command), character == revertCharacter {
-            if let question = navigator.revertQuestion, confirm(question) {
-                do { try navigator.revertShownFile() } catch { report(error) }
-            }
+            do {
+                if let question = try navigator.revertQuestion, confirm(question) { try navigator.revertShownFile() }
+            } catch { report(error) }
             return nil
         }
         if let key = keyCodes[event.keyCode] { navigator.handle(key); return nil }

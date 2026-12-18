@@ -15,7 +15,7 @@ final class Navigator {
     let repository: URL
     /// Path relative to the top folder that limits history and diffs (a file or subfolder), or nil for everything.
     let scope: String?
-    private(set) var commits: [Commit]
+    private(set) var commits: [Commit] = []
     private(set) var commitIndex = 0
     private(set) var fileIndex = 0
     @ObservationIgnored private var fileCache: [Int: [FileDiff]] = [:]
@@ -32,8 +32,18 @@ final class Navigator {
         repository = URL(fileURLWithPath: topLevel).resolvingSymlinksInPath()
         let relative = String(target.path.dropFirst(repository.path.count)).trimmingCharacters(in: ["/"])
         scope = relative.isEmpty ? nil : relative
-        commits = try Git.commits(in: repository, scope: scope)
+        try loadCommits()
         guard !commits.isEmpty else { throw GitError(description: "no commits touch \(path.path)") }
+    }
+
+    /// History newest first, led by the uncommitted changes when there are any.
+    private func loadCommits() throws {
+        fileCache = [:]
+        commits = try Git.commits(in: repository, scope: scope)
+        let uncommitted = try Git.uncommittedFileDiffs(scope: scope, in: repository)
+        guard !uncommitted.isEmpty else { return }
+        commits.insert(.uncommitted, at: 0)
+        fileCache[0] = uncommitted
     }
 
     var commit: Commit { commits[commitIndex] }
@@ -82,7 +92,10 @@ final class Navigator {
     }
 
     var revertQuestion: String? {
-        file.map { "Undo the changes to \($0.path) from \(commit.shortHash) “\(commit.subject)”?\n\nThis adds a new commit for that file only; the history stays intact." }
+        get throws {
+            if commit.isUncommitted { throw GitError(description: "uncommitted changes are undone in the editor, not here") }
+            return file.map { "Undo the changes to \($0.path) from \(commit.shortHash) “\(commit.subject)”?\n\nThis adds a new commit for that file only; the history stays intact." }
+        }
     }
 
     /// Undoes the shown file's part of the shown commit (any commit, not only the newest) as a new commit.
@@ -93,8 +106,7 @@ final class Navigator {
         _ = try Git.run(["apply", "--reverse", "--index", "-"], input: patch, in: repository)
         let message = "revert: \(file.path) from \(commit.shortHash) “\(commit.subject)”"
         _ = try Git.run(["commit", "--quiet", "-m", message, "--", file.path], in: repository)
-        commits = try Git.commits(in: repository, scope: scope)
-        fileCache = [:]
+        try loadCommits()
         commitIndex = 0
         fileIndex = 0
     }
