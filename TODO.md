@@ -1,3 +1,4 @@
-- DONE (swiftly now on 6.4.3) swiftly's default toolchain (6.0.3) cannot build AppKit against the current macOS SDK; builds use `xcrun swift` (Xcode 6.4.2). Upgrade or drop swiftly.
-- DONE (69692c0, reopens the last repository) Launching differ.app from Finder/Dock (no folder argument) fails because the working directory is /; it should show a folder picker instead.
-- DONE (Navigator declared main-thread Sendable) Build warning: Window.swift:28 captures non-Sendable Navigator in a @Sendable closure (showLocation's onChange).
+- DONE (swiftly now on 6.4.3) swiftly's default toolchain (6.0.3) cannot build AppKit against the current macOS SDK; builds use `xcrun swift` (Xcode 6.4.2). Upgrade or drop swiftly.  
+- DONE (69692c0, reopens the last repository) Launching differ.app from Finder/Dock (no folder argument) fails because the working directory is /; it should show a folder picker instead.  
+- DONE (Navigator declared main-thread Sendable) Build warning: Window.swift:28 captures non-Sendable Navigator in a @Sendable closure (showLocation's onChange).  
+- The test 'inside a repo, prefers it over the last one' runs differ on this repository itself, so it fails whenever the tree has uncommitted changes (they now show first). Point it at a fixture instead (needs permission to change an existing test).  
