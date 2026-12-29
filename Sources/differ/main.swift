@@ -13,15 +13,6 @@ let lastRepositoryKey = "lastRepository"
 let defaults = UserDefaults(suiteName: defaultsSuite)!
 let currentDirectory = FileManager.default.currentDirectoryPath
 
-func warn(_ message: String) {
-    FileHandle.standardError.write(Data("differ: \(message)\n".utf8))
-}
-
-func fail(_ message: String) -> Never {
-    warn(message)
-    exit(1)
-}
-
 func openRepository(_ path: String) throws -> Navigator {
     try Navigator(path: URL(fileURLWithPath: path))
 }

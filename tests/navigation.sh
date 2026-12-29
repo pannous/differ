@@ -96,6 +96,9 @@ check "file: relative path from a subfolder" "$(cd $nested_fixture/sub && $diffe
 check "folder: only its history" "$($differ $nested_fixture/sub --print)" "+two"
 check "edit from a subfolder: path from the top" "$(DIFFER_EDITOR=/bin/echo $key_events $nested_fixture/sub command+e)" "$nested_fixture/sub/x.txt:1"
 check "missing path is reported" "$($differ $nested_fixture/nope.md --print 2>&1)" "nope.md does not exist"
+# Started by another app (no terminal, no --print) a failure is reported to the user, not only to stderr.
+check "started by another app: missing path is shown" "$($key_events $nested_fixture/nope.md 2>&1)" "error: $nested_fixture/nope.md does not exist"
+check "started by another app: no repository is shown" "$($key_events /usr/share 2>&1)" "error: git rev-parse"
 # Word diff: within a changed line only the words that differ are highlighted.
 words_fixture=$root/.build/fixture-words
 rm -rf $words_fixture && mkdir -p $words_fixture && cd $words_fixture && git init -q

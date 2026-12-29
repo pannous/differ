@@ -9,6 +9,7 @@ let copyPasteboard = ProcessInfo.processInfo.environment["DIFFER_PASTEBOARD"]
 let editCharacter = "e"                                            // with Command: open in the editor
 let revertCharacter = "u"                                          // with Command: undo the shown file's change
 let fontSizeSteps: [String: CGFloat] = ["+": 1, "=": 1, "-": -1]   // with Command or Control; "=" is the unshifted "+" key
+let hasReaderOnStderr = isatty(STDERR_FILENO) == 1 || CommandLine.arguments.contains("--print")
 let windowSize = NSSize(width: 1000, height: 750)
 
 func makeDiffWindow(for navigator: Navigator, textSize: TextSize) -> NSWindow {
@@ -89,9 +90,21 @@ func selectedDiffLine(in window: NSWindow?) -> Int? {
     return prefix.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
 }
 
-/// Failures the user caused by a key press are shown, not swallowed. Swappable so tests stay invisible.
+func warn(_ message: String) {
+    FileHandle.standardError.write(Data("differ: \(message)\n".utf8))
+}
+
+/// Cannot start. Launched by another app (Sublime Text, MarkdownPreview) nobody reads stderr, so the reason is shown.
+func fail(_ message: String) -> Never {
+    if hasReaderOnStderr { warn(message) } else { report(GitError(description: message)) }
+    exit(1)
+}
+
+/// Failures the user caused are shown, not swallowed. Swappable so tests stay invisible.
 var report: (Error) -> Void = { error in
-    FileHandle.standardError.write(Data("differ: \(error)\n".utf8))
+    warn("\(error)")
+    NSApplication.shared.setActivationPolicy(.regular)
+    NSApp.activate()
     let alert = NSAlert()
     alert.messageText = "\(error)"
     alert.runModal()

@@ -27,7 +27,10 @@ let hiddenOrigin = NSPoint(x: -20000, y: -20000)
 
 confirm = { question in print("confirm:", question.components(separatedBy: "\n")[0]); return true }
 report = { error in print("error:", error) }
-let navigator = try! Navigator(path: URL(fileURLWithPath: CommandLine.arguments[1]))
+func openedNavigator() -> Navigator {
+    do { return try Navigator(path: URL(fileURLWithPath: CommandLine.arguments[1])) } catch { fail("\(error)") }
+}
+let navigator = openedNavigator()
 let textSize = TextSize()
 let steps = Array(CommandLine.arguments.dropFirst(2))
 let selectedLine = steps.first { $0.hasPrefix(selectStep) }.map { Int($0.split(separator: ":").last!) ?? 0 }
